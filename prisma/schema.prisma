@@ -1,0 +1,190 @@
+datasource db {
+  provider = "sqlite"
+}
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+model User {
+  id                   String                @id @default(cuid())
+  email                String                @unique
+  passwordHash         String
+  name                 String
+  role                 String                @default("STUDENT")
+  nisn                 String?               @unique
+  gradeLevel           String?
+  avatarColor          String?
+  preferences          Json?
+  classesTaught        Class[]               @relation("TeacherClasses")
+  memberships          ClassMember[]
+  attempts             Attempt[]
+  stats                UserStats?
+  createdModules       Module[]              @relation("ModuleAuthor")
+  challengeCompletions ChallengeCompletion[]
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+
+  @@index([role])
+}
+
+model Class {
+  id          String        @id @default(cuid())
+  name        String
+  gradeLevel  String
+  school      String?
+  joinCode    String        @unique
+  teacherId   String
+  teacher     User          @relation("TeacherClasses", fields: [teacherId], references: [id])
+  members     ClassMember[]
+  createdAt   DateTime      @default(now())
+
+  @@index([teacherId])
+}
+
+model ClassMember {
+  classId  String
+  userId   String
+  joinedAt DateTime @default(now())
+  class    Class    @relation(fields: [classId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([classId, userId])
+  @@index([userId])
+}
+
+model Module {
+  id             String          @id @default(cuid())
+  title          String
+  description    String?
+  subject        String
+  gradeLevel     String
+  category       String?
+  topic          String
+  difficulty     String          @default("MEDIUM")
+  status         String          @default("DRAFT")
+  kkm            Int             @default(75)
+  timeLimitSec   Int?
+  gridWidth      Int
+  gridHeight     Int
+  layoutJson     String
+  createdById    String
+  createdBy      User            @relation("ModuleAuthor", fields: [createdById], references: [id])
+  words          Word[]
+  attempts       Attempt[]
+  dailyChallenge DailyChallenge?
+  createdAt      DateTime        @default(now())
+  publishedAt    DateTime?
+
+  @@index([createdById, status])
+  @@index([subject, gradeLevel])
+  @@index([topic])
+}
+
+model Word {
+  id        String  @id @default(cuid())
+  moduleId  String
+  module    Module  @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  answer    String
+  display   String?
+  clue      String
+  direction String
+  row       Int
+  col       Int
+  number    Int
+  source    String  @default("MANUAL")
+
+  @@unique([moduleId, row, col, direction])
+  @@index([moduleId])
+}
+
+model Attempt {
+  id           String          @id @default(cuid())
+  userId       String
+  moduleId     String
+  classId      String?
+  challengeId  String?
+  status       String          @default("IN_PROGRESS")
+  startedAt    DateTime        @default(now())
+  completedAt  DateTime?
+  durationSec  Int?
+  score        Int?
+  accuracy     Int?
+  xpEarned     Int             @default(0)
+  hintsUsed    Int             @default(0)
+  correctWords Int             @default(0)
+  totalWords   Int             @default(0)
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  module       Module          @relation(fields: [moduleId], references: [id])
+  answers      AttemptAnswer[]
+
+  @@index([userId, completedAt])
+  @@index([moduleId, status])
+  @@index([challengeId, completedAt])
+}
+
+model AttemptAnswer {
+  id        String  @id @default(cuid())
+  attemptId String
+  wordId    String
+  submitted String?
+  isCorrect Boolean @default(false)
+  usedHint  Boolean @default(false)
+  attempt   Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@index([attemptId])
+  @@index([wordId])
+}
+
+model UserStats {
+  userId           String   @id
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  xp               Int      @default(0)
+  level            Int      @default(1)
+  currentStreak    Int      @default(0)
+  bestStreak       Int      @default(0)
+  lastPlayedDate   String?
+  modulesCompleted Int      @default(0)
+}
+
+model DailyChallenge {
+  id          String                @id @default(cuid())
+  date        String
+  title       String
+  moduleId    String                @unique
+  rewardXp    Int                   @default(150)
+  publishAt   DateTime
+  expiresAt   DateTime
+  isActive    Boolean               @default(false)
+  classId     String?
+  module      Module                @relation(fields: [moduleId], references: [id])
+  completions ChallengeCompletion[]
+
+  @@unique([date, classId])
+  @@index([isActive])
+}
+
+model ChallengeCompletion {
+  challengeId String
+  userId      String
+  attemptId   String
+  completedAt DateTime       @default(now())
+  challenge   DailyChallenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([challengeId, userId])
+}
+
+model AiGenerationCache {
+  key       String   @id
+  payload   String
+  createdAt DateTime @default(now())
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+}
